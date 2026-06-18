@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# IDE
+.idea/
+.DS_Store
+
+# Dataset bruto (vídeos com rostos dos colegas — NÃO subir)
+videos/
+dataset/
+*.MOV
+*.mp4
+
+# Pesos pesados (disponibilizar best.pt via link, não no repo)
+*.pt
+runs/
+
+# Segredos
+.env
+*ngrok*.yml

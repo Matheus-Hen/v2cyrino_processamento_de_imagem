@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>LIBRAS Detector</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #0f0f1a; color: white; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 30px; }
+        h1 { color: #7c3aed; font-size: 2rem; margin-bottom: 8px; }
+        p.subtitle { color: #888; margin-bottom: 24px; }
+        .container { display: flex; gap: 24px; align-items: flex-start; }
+        .video-wrapper { position: relative; }
+        #video { border: 2px solid #7c3aed; border-radius: 12px; display: block; }
+        .controls { display: flex; gap: 10px; margin-top: 12px; justify-content: center; }
+        button { background: #7c3aed; color: white; border: none; padding: 10px 24px; border-radius: 8px; cursor: pointer; font-size: 15px; transition: background 0.2s; }
+        button:hover { background: #6d28d9; }
+        button.secondary { background: #1e1e2e; border: 1px solid #7c3aed; }
+        .panel { background: #1e1e2e; border-radius: 12px; padding: 20px; width: 260px; }
+        .panel h2 { font-size: 1rem; color: #888; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 1px; }
+        #current { font-size: 2.5rem; font-weight: bold; color: #7c3aed; text-align: center; padding: 20px 0; min-height: 80px; }
+        #confidence { text-align: center; color: #888; font-size: 0.9rem; margin-bottom: 20px; }
+        .history { display: flex; flex-wrap: wrap; gap: 8px; }
+        .tag { background: #2d2d44; padding: 4px 12px; border-radius: 20px; font-size: 0.85rem; color: #a78bfa; }
+        .status { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; margin-right: 6px; }
+        .status.active { background: #22c55e; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    </style>
+</head>
+<body>
+    <h1>🤟 Detector de LIBRAS</h1>
+    <p class="subtitle"><span class="status" id="status"></span>Comunicação Inclusiva em Tempo Real</p>
+
+    <div class="container">
+        <div class="video-wrapper">
+            <video id="video" width="580" height="435" autoplay></video>
+            <div class="controls">
+                <button onclick="startCamera()">📷 Iniciar Câmera</button>
+                <button onclick="toggleAuto()" class="secondary" id="autoBtn">▶ Detecção Automática</button>
+                <button onclick="capture()">🔍 Detectar</button>
+            </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="panel">
+                <h2>Gesto Detectado</h2>
+                <div id="current">—</div>
+                <div id="confidence">Aguardando...</div>
+            </div>
+            <div class="panel">
+                <h2>Histórico</h2>
+                <div class="history" id="history"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const currentDiv = document.getElementById('current');
+        const confDiv = document.getElementById('confidence');
+        const historyDiv = document.getElementById('history');
+        const statusDot = document.getElementById('status');
+        const gestureNames = ['Oi','Tchau','Sim','Não','Obrigado','Por favor','Ajuda','Nome','Surdo','Amor'];
+        let autoInterval = null;
+
+        async function startCamera() {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+            statusDot.classList.add('active');
+        }
+
+        async function capture() {
+            if (!video.srcObject) return;
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+            canvas.toBlob(async (blob) => {
+                const formData = new FormData();
+                formData.append('file', blob, 'frame.jpg');
+                try {
+                    const res = await fetch('http://127.0.0.1:8000/predict', { method: 'POST', body: formData });
+                    const data = await res.json();
+                    if (data.detections && data.detections.length > 0) {
+                        const d = data.detections[0];
+                        const name = d.gesture || `Classe ${d.class}`;
+                        const conf = d.confidence;
+                        if (conf < 0.7) {
+                        currentDiv.textContent = '—';
+                        confDiv.textContent = `Incerto (${(conf*100).toFixed(0)}%)`;
+                        return;
+                        }
+                        currentDiv.textContent = name;
+                        confDiv.textContent = `Confiança: ${(conf*100).toFixed(0)}%`;
+                        addHistory(name);
+                    } else {
+                        currentDiv.textContent = '—';
+                        confDiv.textContent = 'Nenhum gesto detectado';
+                    }
+                } catch(e) {
+                    confDiv.textContent = 'Erro na conexão';
+                }
+            }, 'image/jpeg');
+        }
+
+        function addHistory(name) {
+            const tag = document.createElement('div');
+            tag.className = 'tag';
+            tag.textContent = name;
+            historyDiv.prepend(tag);
+            if (historyDiv.children.length > 10) historyDiv.lastChild.remove();
+        }
+
+        function toggleAuto() {
+            const btn = document.getElementById('autoBtn');
+            if (autoInterval) {
+                clearInterval(autoInterval);
+                autoInterval = null;
+                btn.textContent = '▶ Detecção Automática';
+            } else {
+                autoInterval = setInterval(capture, 1500);
+                btn.textContent = '⏹ Parar Automático';
+            }
+        }
+    </script>
+</body>
+</html>
